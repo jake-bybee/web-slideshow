@@ -64,6 +64,19 @@ func joinShare(share, relative string) string {
 	return path.Join(share, rel)
 }
 
+func librarySharePaths(stationPath string, mounts []Mount) []string {
+	if len(mounts) < 2 {
+		return nil
+	}
+	from := "/" + strings.Trim(path.Clean("/"+mounts[0].Share), "/")
+	library := "/" + strings.Trim(path.Clean("/"+mounts[1].Share), "/")
+	if !strings.HasPrefix(stationPath, from+"/") {
+		return nil
+	}
+	rel := strings.TrimPrefix(stationPath, from)
+	return []string{path.Join(library, path.Base(from)) + rel}
+}
+
 func uploadAlternate(stationPath string) string {
 	parts := strings.Split(strings.Trim(filepath.ToSlash(stationPath), "/"), "/")
 	for i, part := range parts {

@@ -65,7 +65,7 @@ func (c *Client) Share(ctx context.Context, originalPath string) (string, error)
 }
 
 func (c *Client) shareExisting(ctx context.Context, stationPath string) (string, error) {
-	candidates := pathCandidates(stationPath)
+	candidates := pathCandidates(stationPath, c.mounts)
 	tried := map[string]bool{}
 	var first error
 	for _, candidate := range candidates {
@@ -87,21 +87,30 @@ func (c *Client) shareExisting(ctx context.Context, stationPath string) (string,
 			return c.create(ctx, found, false)
 		}
 	}
+	if found, ok := c.findByName(ctx, stationPath); ok && !tried[found] {
+		return c.create(ctx, found, false)
+	}
 	return "", first
 }
 
-func pathCandidates(stationPath string) []string {
-	candidates := []string{stationPath}
-	if alt := extensionCase(stationPath); alt != "" {
-		candidates = append(candidates, alt)
+func pathCandidates(stationPath string, mounts []Mount) []string {
+	seeds := []string{stationPath}
+	seeds = append(seeds, librarySharePaths(stationPath, mounts)...)
+	seen := map[string]bool{}
+	var candidates []string
+	add := func(candidate string) {
+		if candidate == "" || seen[candidate] {
+			return
+		}
+		seen[candidate] = true
+		candidates = append(candidates, candidate)
 	}
-	flipped := uploadAlternate(stationPath)
-	if flipped == "" {
-		return candidates
-	}
-	candidates = append(candidates, flipped)
-	if alt := extensionCase(flipped); alt != "" {
-		candidates = append(candidates, alt)
+	for _, seed := range seeds {
+		add(seed)
+		add(extensionCase(seed))
+		flipped := uploadAlternate(seed)
+		add(flipped)
+		add(extensionCase(flipped))
 	}
 	return candidates
 }
@@ -193,6 +202,115 @@ func pickListed(folder, stationPath string, files []listedFile) (string, bool) {
 		}
 	}
 	return stemHit, stemHit != ""
+}
+
+func (c *Client) findByName(ctx context.Context, stationPath string) (string, bool) {
+	base := path.Base(stationPath)
+	stem := strings.TrimSuffix(base, path.Ext(base))
+	if stem == "" {
+		return "", false
+	}
+	for _, root := range searchRoots(c.mounts) {
+		found, ok := c.searchFolder(ctx, root, stem+"*", stationPath)
+		if ok {
+			return found, true
+		}
+	}
+	return "", false
+}
+
+func searchRoots(mounts []Mount) []string {
+	seen := map[string]bool{}
+	var roots []string
+	add := func(folder string) {
+		folder = "/" + strings.Trim(path.Clean("/"+folder), "/")
+		if folder == "/" || seen[strings.ToLower(folder)] {
+			return
+		}
+		seen[strings.ToLower(folder)] = true
+		roots = append(roots, folder)
+	}
+	for _, mount := range mounts {
+		add(mount.Share)
+		parts := strings.Split(strings.Trim(mount.Share, "/"), "/")
+		if len(parts) > 0 && parts[0] != "" {
+			add("/" + parts[0])
+		}
+	}
+	return roots
+}
+
+func (c *Client) searchFolder(ctx context.Context, root, pattern, stationPath string) (string, bool) {
+	sid, token, err := c.session(ctx)
+	if err != nil {
+		return "", false
+	}
+	started, err := c.call(ctx, url.Values{
+		"api":         {"SYNO.FileStation.Search"},
+		"version":     {"2"},
+		"method":      {"start"},
+		"folder_path": {root},
+		"recursive":   {"true"},
+		"pattern":     {pattern},
+		"_sid":        {sid},
+		"SynoToken":   {token},
+	})
+	if err != nil || !started.Success {
+		return "", false
+	}
+	var startData struct {
+		TaskID string `json:"taskid"`
+	}
+	if json.Unmarshal(started.Data, &startData) != nil || startData.TaskID == "" {
+		return "", false
+	}
+	defer func() {
+		_, _ = c.call(context.Background(), url.Values{
+			"api":       {"SYNO.FileStation.Search"},
+			"version":   {"2"},
+			"method":    {"stop"},
+			"taskid":    {startData.TaskID},
+			"_sid":      {sid},
+			"SynoToken": {token},
+		})
+	}()
+	for range 8 {
+		if ctx.Err() != nil {
+			return "", false
+		}
+		listed, err := c.call(ctx, url.Values{
+			"api":       {"SYNO.FileStation.Search"},
+			"version":   {"2"},
+			"method":    {"list"},
+			"taskid":    {startData.TaskID},
+			"limit":     {"50"},
+			"offset":    {"0"},
+			"_sid":      {sid},
+			"SynoToken": {token},
+		})
+		if err != nil || !listed.Success {
+			return "", false
+		}
+		var data struct {
+			Finished bool         `json:"finished"`
+			Files    []listedFile `json:"files"`
+		}
+		if json.Unmarshal(listed.Data, &data) != nil {
+			return "", false
+		}
+		if found, ok := pickListed(path.Dir(stationPath), stationPath, data.Files); ok {
+			return found, true
+		}
+		if data.Finished {
+			return "", false
+		}
+		select {
+		case <-ctx.Done():
+			return "", false
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	return "", false
 }
 
 func (c *Client) create(ctx context.Context, stationPath string, retried bool) (string, error) {

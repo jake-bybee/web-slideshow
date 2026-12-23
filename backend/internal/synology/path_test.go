@@ -42,4 +42,17 @@ func TestSharePath(t *testing.T) {
 	if uploadAlternate("/photo/Olson Family/IMG.jpg") != "" {
 		t.Fatal("library paths have no upload alternate")
 	}
+	mov := "/data/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/79/26/a2dc1798-ace5-443f-98b7-c96a1b7084d6.mov"
+	got, err = SharePath(mov, mounts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "/photos/Immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/79/26/a2dc1798-ace5-443f-98b7-c96a1b7084d6.mov"
+	if got != want {
+		t.Fatal(got)
+	}
+	copies := librarySharePaths(want, mounts)
+	if len(copies) != 1 || copies[0] != "/photo/Immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/79/26/a2dc1798-ace5-443f-98b7-c96a1b7084d6.mov" {
+		t.Fatal(copies)
+	}
 }
