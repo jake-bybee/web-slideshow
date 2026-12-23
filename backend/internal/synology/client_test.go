@@ -42,14 +42,18 @@ func TestShareCreatesPublicLink(t *testing.T) {
 func TestShareReportsMissingFile(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Query().Get("method") == "login" {
+		switch r.URL.Query().Get("method") {
+		case "login":
 			_, _ = w.Write([]byte(`{"success":true,"data":{"sid":"sid","synotoken":"tok"}}`))
-			return
+		case "list":
+			_, _ = w.Write([]byte(`{"success":true,"data":{"files":[]}}`))
+		default:
+			got := r.URL.Query().Get("path")
+			if got != `["/photos/Immich/a, b.jpg"]` && got != `["/photos/Immich/a, b.JPG"]` {
+				t.Errorf("path %q", got)
+			}
+			_, _ = w.Write([]byte(`{"success":false,"error":{"code":408}}`))
 		}
-		if got := r.URL.Query().Get("path"); got != `["/photos/Immich/a, b.jpg"]` {
-			t.Errorf("path %q", got)
-		}
-		_, _ = w.Write([]byte(`{"success":false,"error":{"code":408}}`))
 	}))
 	defer server.Close()
 
@@ -57,5 +61,74 @@ func TestShareReportsMissingFile(t *testing.T) {
 	_, err := client.Share(context.Background(), "/mnt/immich/a, b.jpg")
 	if err == nil || !strings.Contains(err.Error(), "408") || !strings.Contains(err.Error(), "/photos/Immich/a, b.jpg") {
 		t.Fatal(err)
+	}
+}
+
+func TestShareUsesExtensionOnDisk(t *testing.T) {
+	const file = "a2dc1798-ace5-443f-98b7-c96a1b7084d6"
+	original := "/mnt/immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/a2/dc/" + file + ".HEIC"
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Query().Get("method") {
+		case "login":
+			_, _ = w.Write([]byte(`{"success":true,"data":{"sid":"sid","synotoken":"tok"}}`))
+		case "create":
+			if strings.Contains(r.URL.Query().Get("path"), file+".HEIC") {
+				_, _ = w.Write([]byte(`{"success":false,"error":{"code":408}}`))
+				return
+			}
+			if !strings.Contains(r.URL.Query().Get("path"), file+".heic") {
+				t.Errorf("path %s", r.URL.Query().Get("path"))
+			}
+			_, _ = w.Write([]byte(`{"success":true,"data":{"links":[{"url":"http://nas.local:5000/fbsharing/heic","error":0}]}}`))
+		default:
+			t.Errorf("unexpected method %s", r.URL.Query().Get("method"))
+		}
+	}))
+	defer server.Close()
+
+	client := New(server.URL, "user", "secret", []Mount{{Path: "/mnt/immich/upload", Share: "/photos/Immich"}})
+	link, err := client.Share(context.Background(), original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if link != server.URL+"/fbsharing/heic" {
+		t.Fatal(link)
+	}
+}
+
+func TestShareUsesFileListedInFolder(t *testing.T) {
+	const file = "a2dc1798-ace5-443f-98b7-c96a1b7084d6"
+	folder := "/photos/Immich/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/a2/dc"
+	original := "/mnt/immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/a2/dc/" + file + ".HEIC"
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Query().Get("method") {
+		case "login":
+			_, _ = w.Write([]byte(`{"success":true,"data":{"sid":"sid","synotoken":"tok"}}`))
+		case "list":
+			if r.URL.Query().Get("folder_path") != folder {
+				t.Errorf("folder %s", r.URL.Query().Get("folder_path"))
+			}
+			_, _ = w.Write([]byte(`{"success":true,"data":{"files":[{"name":"` + file + `.jpeg","path":"` + folder + "/" + file + `.jpeg","isdir":false}]}}`))
+		case "create":
+			if strings.HasSuffix(strings.Trim(r.URL.Query().Get("path"), `"]`), file+".jpeg") {
+				_, _ = w.Write([]byte(`{"success":true,"data":{"links":[{"url":"http://nas.local:5000/fbsharing/jpeg","error":0}]}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"success":false,"error":{"code":408}}`))
+		default:
+			t.Errorf("unexpected method %s", r.URL.Query().Get("method"))
+		}
+	}))
+	defer server.Close()
+
+	client := New(server.URL, "user", "secret", []Mount{{Path: "/mnt/immich/upload", Share: "/photos/Immich"}})
+	link, err := client.Share(context.Background(), original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if link != server.URL+"/fbsharing/jpeg" {
+		t.Fatal(link)
 	}
 }

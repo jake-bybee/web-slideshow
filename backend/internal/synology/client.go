@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -53,7 +54,7 @@ func (c *Client) Share(ctx context.Context, originalPath string) (string, error)
 	}
 	c.mu.Unlock()
 
-	link, err := c.create(ctx, stationPath, false)
+	link, err := c.shareExisting(ctx, stationPath)
 	if err != nil {
 		return "", err
 	}
@@ -61,6 +62,112 @@ func (c *Client) Share(ctx context.Context, originalPath string) (string, error)
 	c.links[stationPath] = link
 	c.mu.Unlock()
 	return link, nil
+}
+
+func (c *Client) shareExisting(ctx context.Context, stationPath string) (string, error) {
+	link, err := c.create(ctx, stationPath, false)
+	if !missingFile(err) {
+		return link, err
+	}
+	if alt := extensionCase(stationPath); alt != "" {
+		link, altErr := c.create(ctx, alt, false)
+		if altErr == nil || !missingFile(altErr) {
+			return link, altErr
+		}
+	}
+	if found, ok := c.findInFolder(ctx, stationPath); ok {
+		return c.create(ctx, found, false)
+	}
+	return "", err
+}
+
+func extensionCase(stationPath string) string {
+	ext := path.Ext(stationPath)
+	if ext == "" {
+		return ""
+	}
+	flipped := strings.ToLower(ext)
+	if flipped == ext {
+		flipped = strings.ToUpper(ext)
+	}
+	if flipped == ext {
+		return ""
+	}
+	return strings.TrimSuffix(stationPath, ext) + flipped
+}
+
+func missingFile(err error) bool {
+	share, ok := err.(*shareError)
+	return ok && share.code == 408
+}
+
+type shareError struct {
+	code int
+	path string
+}
+
+func (e *shareError) Error() string {
+	return fmt.Sprintf("synology share failed: %d: %s", e.code, e.path)
+}
+
+func (c *Client) findInFolder(ctx context.Context, stationPath string) (string, bool) {
+	sid, token, err := c.session(ctx)
+	if err != nil {
+		return "", false
+	}
+	folder := path.Dir(stationPath)
+	payload, err := c.call(ctx, url.Values{
+		"api":         {"SYNO.FileStation.List"},
+		"version":     {"2"},
+		"method":      {"list"},
+		"folder_path": {folder},
+		"filetype":    {"file"},
+		"limit":       {"1000"},
+		"_sid":        {sid},
+		"SynoToken":   {token},
+	})
+	if err != nil || !payload.Success {
+		return "", false
+	}
+	var data struct {
+		Files []listedFile `json:"files"`
+	}
+	if err := json.Unmarshal(payload.Data, &data); err != nil {
+		return "", false
+	}
+	return pickListed(folder, stationPath, data.Files)
+}
+
+type listedFile struct {
+	Name  string `json:"name"`
+	Path  string `json:"path"`
+	IsDir bool   `json:"isdir"`
+}
+
+func pickListed(folder, stationPath string, files []listedFile) (string, bool) {
+	base := path.Base(stationPath)
+	stem := strings.TrimSuffix(base, path.Ext(base))
+	stemHit := ""
+	for _, file := range files {
+		if file.IsDir || file.Name == "" {
+			continue
+		}
+		found := file.Path
+		if found == "" {
+			found = path.Join(folder, file.Name)
+		}
+		if found == stationPath {
+			continue
+		}
+		if strings.EqualFold(file.Name, base) {
+			return found, true
+		}
+		nameStem := strings.TrimSuffix(file.Name, path.Ext(file.Name))
+		if stemHit == "" && strings.EqualFold(nameStem, stem) {
+			stemHit = found
+		}
+	}
+	return stemHit, stemHit != ""
 }
 
 func (c *Client) create(ctx context.Context, stationPath string, retried bool) (string, error) {
@@ -93,7 +200,7 @@ func (c *Client) create(ctx context.Context, stationPath string, retried bool) (
 			c.clearSession()
 			return c.create(ctx, stationPath, true)
 		}
-		return "", fmt.Errorf("synology share failed: %d: %s", code, stationPath)
+		return "", &shareError{code: code, path: stationPath}
 	}
 	var data struct {
 		Links []struct {
