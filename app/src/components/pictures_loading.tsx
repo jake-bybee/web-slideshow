@@ -6,7 +6,7 @@ export function PicturesLoading() {
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        height: "100vh",
+        height: "100%",
         gap: 16,
       }}
     >

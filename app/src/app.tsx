@@ -13,7 +13,6 @@ function App() {
   const [idx, setIdx] = useState(0);
   const isRefreshing = useRef(false);
   const isFetching = useRef(false);
-  const idxRef = useRef(idx);
   const refreshedRef = useRef(false);
   const [loading, setLoading] = useState(true);
 
@@ -26,17 +25,7 @@ function App() {
         video.playsInline = true;
 
         let settled = false;
-        const finalize = (ok: boolean) => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          if (ok) onReady?.();
-          else onError();
-        };
-
-        const timeoutId = window.setTimeout(() => {
-          finalize(false);
-        }, appConfig.videoPreloadTimeoutMs);
+        let timeoutId = 0;
 
         const cleanup = () => {
           window.clearTimeout(timeoutId);
@@ -45,58 +34,44 @@ function App() {
           video.onerror = null;
           video.onstalled = null;
           video.onabort = null;
-          video.onwaiting = null;
           video.pause();
           video.src = "";
           video.load();
         };
+
+        const finish = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          if (ok) onReady?.();
+          else onError();
+        };
+
+        timeoutId = window.setTimeout(
+          () => finish(false),
+          appConfig.videoPreloadTimeoutMs,
+        );
 
         const markReady = () => {
           void video
             .play()
             .then(() => {
               video.pause();
-              finalize(true);
+              finish(true);
             })
             .catch((err: unknown) => {
-              // NotSupportedError indicates codec/container/transcode failure.
-              if (
-                err instanceof DOMException &&
-                err.name === "NotSupportedError"
-              ) {
-                finalize(false);
-                return;
-              }
-
-              // Autoplay policy rejections can happen even if media is decodable.
-              if (
-                err instanceof DOMException &&
-                err.name === "NotAllowedError"
-              ) {
-                finalize(true);
-                return;
-              }
-
-              finalize(false);
+              // Autoplay rejection still means the file can decode.
+              const playable =
+                err instanceof DOMException && err.name === "NotAllowedError";
+              finish(playable);
             });
         };
 
         video.onloadedmetadata = markReady;
         video.oncanplay = markReady;
-        video.onerror = () => {
-          // MEDIA_ERR_DECODE (3) and MEDIA_ERR_SRC_NOT_SUPPORTED (4) indicate unplayable media.
-          const mediaErrCode = video.error?.code;
-          if (mediaErrCode === 3 || mediaErrCode === 4) {
-            finalize(false);
-            return;
-          }
-          finalize(false);
-        };
-        video.onstalled = () => finalize(false);
-        video.onabort = () => finalize(false);
-        video.onwaiting = () => {
-          // If waiting persists, timeout will fail this preload.
-        };
+        video.onerror = () => finish(false);
+        video.onstalled = () => finish(false);
+        video.onabort = () => finish(false);
         video.src = url;
         video.load();
         return;
@@ -123,9 +98,6 @@ function App() {
     [preloadUrl],
   );
 
-  idxRef.current = idx;
-
-  //startup script
   useEffect(() => {
     void initializePhotoList(setPhotos, appConfig.retryCount).catch((err) => {
       console.error("Photo initialization failed:", err);
@@ -133,9 +105,8 @@ function App() {
   }, []);
 
   useEffect(() => {
-    // Refresh photos if we are within the refresh threshold and not already refreshing
     if (
-      photos.length - idxRef.current <= appConfig.refreshThreshold &&
+      photos.length - idx <= appConfig.refreshThreshold &&
       !isRefreshing.current &&
       !refreshedRef.current
     ) {
@@ -144,12 +115,11 @@ function App() {
       refreshPhotos(isRefreshing);
     }
 
-    // Fetch more photos if we are within the fetch threshold and not already fetching
-    const ahead = photos.length - idxRef.current - 1;
+    const ahead = photos.length - idx - 1;
     if (ahead <= appConfig.fetchThreshold && !isFetching.current) {
       refetchPhotos(
         photos,
-        idxRef.current,
+        idx,
         setPhotos,
         setIdx,
         isFetching,
@@ -160,7 +130,6 @@ function App() {
   }, [photos, idx]);
 
   useEffect(() => {
-    //Preload first one
     if (photos.length === 0 || !loading) return;
     const firstUrl = photos[0];
     preloadUrl(

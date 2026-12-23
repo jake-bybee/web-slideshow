@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Metadata, { type MediaAssetLocationMetadata } from "./metadata_icons";
+
 export function QRModal({
   url,
   onClose,
@@ -31,8 +32,7 @@ export function QRModal({
   }, []);
 
   useEffect(() => {
-    // Using the qrcode library via CDN — add to your index.html:
-    // <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    // window.QRCode is provided by qrcodejs on the page.
     const canvasEl = canvasRef.current;
     if (!canvasEl) return;
     const QRCode = window.QRCode;

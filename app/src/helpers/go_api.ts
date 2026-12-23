@@ -75,7 +75,7 @@ export function refetchPhotos(
       if (newPhotos.length === 0) return;
 
       const combined = [...photos, ...newPhotos];
-      const trimAmount = Math.max(0, Math.min(idx - behindBuffer));
+      const trimAmount = Math.max(0, idx - behindBuffer);
       setPhotos(trimAmount > 0 ? combined.slice(trimAmount) : combined);
       if (trimAmount > 0) {
         setIdx((currentIdx) => Math.max(0, currentIdx - trimAmount));

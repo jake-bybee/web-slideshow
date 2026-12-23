@@ -2,22 +2,15 @@ import type { ReactNode } from "react";
 import "./metadata_icons.css";
 
 export interface MediaAssetLocationMetadata {
-  /** Unique asset identifier */
   id: string;
-
-  /** Timestamp when the media was captured */
-  fileCreatedAt: string; // e.g. ISO string
+  fileCreatedAt: string;
   localDateTime: string;
-
-  /** Photographer/Owner info */
   ownerId: string;
   owner: {
     id: string;
     email: string;
     name: string;
   };
-
-  /** Location details from EXIF */
   exifInfo?: {
     latitude?: number | null;
     longitude?: number | null;
@@ -143,32 +136,27 @@ const Metadata = ({ metadata }: { metadata: MediaAssetLocationMetadata }) => {
   const deviceLabel = getDeviceLabel(metadata);
   const lensLabel = getLensLabel(metadata);
 
-  if (
-    !locationLabel &&
-    !dateLabel &&
-    !ownerLabel &&
-    !deviceLabel &&
-    !lensLabel
-  ) {
-    return null;
-  }
+  const pills = [
+    locationLabel
+      ? { key: "location", icon: <PinIcon />, label: locationLabel }
+      : null,
+    dateLabel ? { key: "date", icon: <CalendarIcon />, label: dateLabel } : null,
+    ownerLabel
+      ? { key: "owner", icon: <OwnerIcon />, label: ownerLabel }
+      : null,
+    deviceLabel
+      ? { key: "device", icon: <CameraIcon />, label: deviceLabel }
+      : null,
+    lensLabel ? { key: "lens", icon: <LensIcon />, label: lensLabel } : null,
+  ].filter((pill) => pill !== null);
+
+  if (pills.length === 0) return null;
+
   return (
     <div className="metadata-container">
-      {locationLabel ? (
-        <MetadataPill icon={<PinIcon />} label={locationLabel} />
-      ) : null}
-      {dateLabel ? (
-        <MetadataPill icon={<CalendarIcon />} label={dateLabel} />
-      ) : null}
-      {ownerLabel ? (
-        <MetadataPill icon={<OwnerIcon />} label={ownerLabel} />
-      ) : null}
-      {deviceLabel ? (
-        <MetadataPill icon={<CameraIcon />} label={deviceLabel} />
-      ) : null}
-      {lensLabel ? (
-        <MetadataPill icon={<LensIcon />} label={lensLabel} />
-      ) : null}
+      {pills.map((pill) => (
+        <MetadataPill key={pill.key} icon={pill.icon} label={pill.label} />
+      ))}
     </div>
   );
 };
