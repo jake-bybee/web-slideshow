@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toCanvas } from "qrcode";
+import { appConfig } from "../config";
 import Metadata, { type MediaAssetLocationMetadata } from "./metadata_icons";
 
 export function QRModal({
@@ -13,6 +14,46 @@ export function QRModal({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [qrSize, setQrSize] = useState(200);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const assetId = url.match(/\/assets\/([0-9a-fA-F-]{36})/)?.[1];
+
+  useEffect(() => {
+    if (!assetId) {
+      setShareUrl(url);
+      setShareError(null);
+      return;
+    }
+    let cancelled = false;
+    setShareUrl(null);
+    setShareError(null);
+    void fetch(`${appConfig.metadataUrl}/${assetId}/share`)
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error("Could not create the share link");
+        }
+        const body: unknown = await response.json();
+        if (
+          typeof body !== "object" ||
+          body === null ||
+          typeof (body as { url?: unknown }).url !== "string"
+        ) {
+          throw new Error("Could not create the share link");
+        }
+        return (body as { url: string }).url;
+      })
+      .then((link) => {
+        if (!cancelled) setShareUrl(link);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setShareError(err instanceof Error ? err.message : "Could not create the share link");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assetId, url]);
 
   useEffect(() => {
     const updateQrSize = () => {
@@ -34,13 +75,13 @@ export function QRModal({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    void toCanvas(canvas, url, {
+    if (!canvas || !shareUrl) return;
+    void toCanvas(canvas, shareUrl, {
       width: qrSize,
       margin: 1,
       color: { dark: "#000000", light: "#ffffff" },
     });
-  }, [url, qrSize]);
+  }, [shareUrl, qrSize]);
 
   return (
     <div
@@ -68,7 +109,38 @@ export function QRModal({
         }}
       >
         <p style={{ margin: 0, fontWeight: 600, fontSize: 16 }}>Scan to open</p>
-        <canvas ref={canvasRef} />
+        {shareUrl ? (
+          <canvas ref={canvasRef} />
+        ) : (
+          <div
+            style={{
+              width: qrSize,
+              height: qrSize,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 12,
+            }}
+          >
+            {shareError ? null : (
+              <div
+                style={{
+                  width: 36,
+                  height: 36,
+                  border: "4px solid #e5e5e5",
+                  borderTop: "4px solid #111",
+                  borderRadius: "50%",
+                  animation: "spin 0.8s linear infinite",
+                }}
+              />
+            )}
+            <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+            <p style={{ margin: 0, fontSize: 13, color: "#444", textAlign: "center" }}>
+              {shareError ?? "Creating link..."}
+            </p>
+          </div>
+        )}
         <p
           style={{
             margin: 0,
@@ -79,7 +151,7 @@ export function QRModal({
             textAlign: "center",
           }}
         >
-          {url}
+          {shareUrl ?? ""}
         </p>
         <button
           onClick={onClose}

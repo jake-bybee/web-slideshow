@@ -127,6 +127,50 @@ paths:
                 format: binary
         "404":
           description: Unknown frame.
+  /api/assets/{id}/share:
+    get:
+      operationId: shareAsset
+      summary: Public Synology link for the QR code
+      description: |
+        Creates a File Station share for the asset's original file. Slideshow
+        image and video URLs stay on the Immich host.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Public share URL.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url:
+                    type: string
+                    format: uri
+        "400":
+          description: Asset id is not a UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Immich or Synology could not create the link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Synology sharing is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/assets/{id}:
     get:
       operationId: getAssetMetadata

@@ -15,6 +15,7 @@ import (
 	"backend/internal/doorbell"
 	"backend/internal/faces"
 	"backend/internal/immich"
+	"backend/internal/synology"
 )
 
 type handler struct {
@@ -23,6 +24,7 @@ type handler struct {
 	client      *immich.Client
 	faces       faces.Searcher
 	doorbell    *doorbell.Queue
+	shares      *synology.Client
 	spec        []byte
 
 	mu   sync.RWMutex
@@ -42,6 +44,10 @@ func New(cfg config.Config, client *immich.Client, spec []byte, searcher faces.S
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /photos", h.listPhotos)
 	mux.HandleFunc("GET /refresh", h.refreshPhotos)
+	if cfg.SynologyEnabled() {
+		h.shares = synology.New(cfg.SynologyURL, cfg.SynologyUser, cfg.SynologyPassword, cfg.SynologyMount, cfg.SynologyShare)
+	}
+	mux.HandleFunc("GET /api/assets/{id}/share", h.shareAsset)
 	mux.HandleFunc("GET /api/assets/{id}", h.assetMetadata)
 	mux.HandleFunc("POST /faces/search", h.searchFaces)
 	mux.HandleFunc("GET /doorbell/upcoming", h.upcoming)
@@ -129,6 +135,40 @@ func (h *handler) searchFaces(w http.ResponseWriter, r *http.Request) {
 		"found":   len(matches) > 0,
 		"matches": matches,
 	})
+}
+
+func (h *handler) shareAsset(w http.ResponseWriter, r *http.Request) {
+	if h.shares == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "synology sharing is not configured"})
+		return
+	}
+	asset, err := h.client.Asset(r.Context(), r.PathValue("id"))
+	if err != nil {
+		status := http.StatusBadGateway
+		if strings.Contains(err.Error(), "invalid asset id") {
+			status = http.StatusBadRequest
+		}
+		writeJSON(w, status, map[string]string{"error": err.Error()})
+		return
+	}
+	if asset.Status != http.StatusOK {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "immich asset lookup failed"})
+		return
+	}
+	var body struct {
+		OriginalPath string `json:"originalPath"`
+	}
+	if err := json.Unmarshal(asset.Body, &body); err != nil || body.OriginalPath == "" {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "immich asset has no file path"})
+		return
+	}
+	link, err := h.shares.Share(r.Context(), body.OriginalPath)
+	if err != nil {
+		log.Printf("synology share: %s", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "could not create a synology link"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"url": link})
 }
 
 func (h *handler) assetMetadata(w http.ResponseWriter, r *http.Request) {

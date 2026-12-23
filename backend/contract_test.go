@@ -11,6 +11,7 @@ func TestOpenAPICoversFrontendRoutes(t *testing.T) {
 		"/photos:",
 		"/refresh:",
 		"/api/assets/{id}:",
+		"/api/assets/{id}/share:",
 		"/faces/search:",
 		"/doorbell/upcoming:",
 		"/doorbell/frames/{id}:",
