@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toCanvas } from "qrcode";
 import Metadata, { type MediaAssetLocationMetadata } from "./metadata_icons";
 
 export function QRModal({
@@ -10,7 +11,7 @@ export function QRModal({
   onClose: () => void;
   metadata: MediaAssetLocationMetadata | null;
 }) {
-  const canvasRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [qrSize, setQrSize] = useState(200);
 
   useEffect(() => {
@@ -32,23 +33,13 @@ export function QRModal({
   }, []);
 
   useEffect(() => {
-    // window.QRCode is provided by qrcodejs on the page.
-    const canvasEl = canvasRef.current;
-    if (!canvasEl) return;
-    const QRCode = window.QRCode;
-    if (!QRCode) return;
-    canvasEl.innerHTML = "";
-
-    new QRCode(canvasEl, {
-      text: url,
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    void toCanvas(canvas, url, {
       width: qrSize,
-      height: qrSize,
-      colorDark: "#000000",
-      colorLight: "#ffffff",
+      margin: 1,
+      color: { dark: "#000000", light: "#ffffff" },
     });
-    return () => {
-      canvasEl.innerHTML = ""; // cleanup on unmount
-    };
   }, [url, qrSize]);
 
   return (
@@ -77,7 +68,7 @@ export function QRModal({
         }}
       >
         <p style={{ margin: 0, fontWeight: 600, fontSize: 16 }}>Scan to open</p>
-        <div ref={canvasRef} />
+        <canvas ref={canvasRef} />
         <p
           style={{
             margin: 0,
