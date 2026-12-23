@@ -22,7 +22,13 @@ type Client struct {
 
 func New(host, port, apiKey string) *Client {
 	transport := &http.Transport{
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+		TLSClientConfig:       &tls.Config{InsecureSkipVerify: true},
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 15 * time.Second,
+		IdleConnTimeout:       10 * time.Second,
+		// A non-nil map disables HTTP/2. A rejected UniFi handshake must not
+		// reach the HTTP/2 client, which can panic outside this process's recover.
+		TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{},
 	}
 	return &Client{
 		host:   host,

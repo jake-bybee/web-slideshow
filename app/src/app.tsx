@@ -81,8 +81,23 @@ function App() {
       }
 
       const img = new Image();
-      img.onload = () => onReady?.();
-      img.onerror = () => onError();
+      let settled = false;
+      const timeoutId = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        img.onload = null;
+        img.onerror = null;
+        onError();
+      }, appConfig.videoPreloadTimeoutMs);
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeoutId);
+        if (ok) onReady?.();
+        else onError();
+      };
+      img.onload = () => finish(true);
+      img.onerror = () => finish(false);
       img.src = url;
     },
     [],
@@ -102,9 +117,24 @@ function App() {
   );
 
   useEffect(() => {
-    void initializePhotoList(setPhotos, appConfig.retryCount).catch((err) => {
-      console.error("Photo initialization failed:", err);
-    });
+    let stopped = false;
+    const run = async () => {
+      while (!stopped) {
+        try {
+          await initializePhotoList(setPhotos, appConfig.retryCount);
+          return;
+        } catch (err) {
+          console.error("Photo initialization failed:", err);
+        }
+        await new Promise((resolve) =>
+          setTimeout(resolve, appConfig.initialPhotoRetryDelayMs),
+        );
+      }
+    };
+    void run();
+    return () => {
+      stopped = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -148,24 +178,33 @@ function App() {
   }, [photos, loading, preloadAhead, preloadUrl]);
 
   useEffect(() => {
+    if (loading) return;
+    let stopped = false;
+    let inflight = false;
     const preloadReady = (url: string) =>
       new Promise<boolean>((resolve) => {
         preloadUrl(url, () => resolve(false), () => resolve(true));
       });
     const pull = () => {
+      if (stopped || inflight) return;
+      inflight = true;
       void insertUpcomingPhotos(
         idxRef.current,
         appConfig.preloadAhead,
         setPhotos,
         preloadReady,
-      ).catch((err: unknown) => {
-        console.error("Upcoming photo request failed:", err);
-      });
+      )
+        .catch(() => undefined)
+        .finally(() => {
+          inflight = false;
+        });
     };
-    pull();
     const id = window.setInterval(pull, 2000);
-    return () => window.clearInterval(id);
-  }, [preloadUrl]);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+    };
+  }, [loading, preloadUrl]);
 
   useEffect(() => {
     const url = photos[idx + appConfig.preloadAhead];

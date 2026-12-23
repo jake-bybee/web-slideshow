@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -41,15 +42,28 @@ func main() {
 	}
 	defer faceStore.Close()
 
-	door := doorbell.NewQueue(cfg.PublicBaseURL)
-	go doorbell.Watch(context.Background(), cfg, immich.New(cfg.ImmichAPI, cfg.APIKey), faceStore, door)
-
-	log.Printf("listening on http://%s", cfg.Addr())
-	log.Printf("immich %s, photos %d, frontend %s, face db %s/%s, doorbell %s", config.PublicImmichAPI(cfg.ImmichAPI), cfg.PhotoCount, cfg.FrontendDir, cfg.DBHost, cfg.DBName, cfg.DoorbellHost)
-	err = http.ListenAndServe(cfg.Addr(), server.New(cfg, immich.New(cfg.ImmichAPI, cfg.APIKey), openAPISpec, faceStore, door))
+	listener, err := net.Listen("tcp", cfg.Addr())
 	if err != nil {
 		log.Fatal(err)
 	}
+	door := doorbell.NewQueue(cfg.PublicBaseURL)
+	go runDoorbell(cfg, immich.New(cfg.ImmichAPI, cfg.APIKey), faceStore, door)
+
+	log.Printf("listening on http://%s", cfg.Addr())
+	log.Printf("immich %s, photos %d, frontend %s, face db %s/%s, doorbell %s", config.PublicImmichAPI(cfg.ImmichAPI), cfg.PhotoCount, cfg.FrontendDir, cfg.DBHost, cfg.DBName, cfg.DoorbellHost)
+	err = http.Serve(listener, server.New(cfg, immich.New(cfg.ImmichAPI, cfg.APIKey), openAPISpec, faceStore, door))
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func runDoorbell(cfg config.Config, photos *immich.Client, faceStore faces.Searcher, door *doorbell.Queue) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("doorbell stopped: %v", recovered)
+		}
+	}()
+	doorbell.Watch(context.Background(), cfg, photos, faceStore, door)
 }
 
 func redactSecret(message, secret string) string {

@@ -32,19 +32,27 @@ export async function initializePhotoList(
   setPhotos: Dispatch<SetStateAction<string[]>>,
   retryCount: number,
 ): Promise<void> {
+  let lastError: unknown;
   for (let attempt = 0; attempt <= retryCount; attempt++) {
-    const photos = await getPhotoList();
-    if (photos.length > 0) {
-      setPhotos(photos);
-      return;
-    }
-
-    if (attempt < retryCount) {
-      await requestRefresh();
-      await wait(appConfig.initialPhotoRetryDelayMs);
+    try {
+      const photos = await getPhotoList();
+      if (photos.length > 0) {
+        setPhotos(photos);
+        return;
+      }
+      if (attempt < retryCount) {
+        await requestRefresh();
+        await wait(appConfig.initialPhotoRetryDelayMs);
+      }
+    } catch (err) {
+      lastError = err;
+      if (attempt < retryCount) {
+        await wait(appConfig.initialPhotoRetryDelayMs);
+      }
     }
   }
 
+  if (lastError instanceof Error) throw lastError;
   throw new Error("No photos were returned after the configured retries");
 }
 
@@ -66,10 +74,13 @@ export async function insertUpcomingPhotos(
   setPhotos: Dispatch<SetStateAction<string[]>>,
   preload: (url: string) => Promise<boolean>,
 ): Promise<void> {
-  const response = await fetch(appConfig.upcomingUrl);
-  if (!response.ok) {
-    throw new Error(`Upcoming photo request failed with status ${response.status}`);
+  let response: Response;
+  try {
+    response = await fetch(appConfig.upcomingUrl);
+  } catch {
+    return;
   }
+  if (!response.ok) return;
   const photos: unknown = await response.json();
   if (!Array.isArray(photos) || photos.length === 0) return;
   const urls = photos.filter((photo: unknown): photo is string => typeof photo === "string");
