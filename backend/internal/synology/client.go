@@ -69,12 +69,13 @@ func (c *Client) create(ctx context.Context, stationPath string, retried bool) (
 		return "", err
 	}
 	payload, err := c.call(ctx, url.Values{
-		"api":       {"SYNO.FileStation.Sharing"},
-		"version":   {"3"},
-		"method":    {"create"},
-		"path":      {`"` + stationPath + `"`},
-		"_sid":      {sid},
-		"SynoToken": {token},
+		"api":          {"SYNO.FileStation.Sharing"},
+		"version":      {"3"},
+		"method":       {"create"},
+		"path":         {`"` + stationPath + `"`},
+		"date_expired": {`"` + time.Now().AddDate(0, 0, 7).Format("2006-01-02") + `"`},
+		"_sid":         {sid},
+		"SynoToken":    {token},
 	})
 	if err != nil {
 		return "", err
