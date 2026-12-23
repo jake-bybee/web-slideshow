@@ -31,4 +31,15 @@ func TestSharePath(t *testing.T) {
 	if _, err := SharePath("/other/IMG.jpg", mounts); err == nil {
 		t.Fatal("expected a path outside the mounts to fail")
 	}
+	withUpload := "/photos/Immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/a2/dc/file.HEIC"
+	without := "/photos/Immich/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/a2/dc/file.HEIC"
+	if uploadAlternate(withUpload) != without {
+		t.Fatal(uploadAlternate(withUpload))
+	}
+	if uploadAlternate(without) != withUpload {
+		t.Fatal(uploadAlternate(without))
+	}
+	if uploadAlternate("/photo/Olson Family/IMG.jpg") != "" {
+		t.Fatal("library paths have no upload alternate")
+	}
 }

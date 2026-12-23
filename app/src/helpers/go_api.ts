@@ -56,16 +56,35 @@ export async function initializePhotoList(
   throw new Error("No photos were returned after the configured retries");
 }
 
-export function refreshPhotos(
-  isRefreshing: MutableRefObject<boolean>,
+export function refreshWhenLow(
+  idx: number,
+  setPhotos: Dispatch<SetStateAction<string[]>>,
+  setIdx: Dispatch<SetStateAction<number>>,
+  busy: MutableRefObject<boolean>,
+  behindBuffer: number,
 ): void {
-  void requestRefresh()
-    .catch((err: unknown) => {
+  busy.current = true;
+  void (async () => {
+    try {
+      await requestRefresh();
+      const incoming = await getPhotoList();
+      const trimAmount = Math.max(0, idx - behindBuffer);
+      setPhotos((prev) => {
+        const base = trimAmount > 0 ? prev.slice(trimAmount) : prev;
+        const seen = new Set(base);
+        const added = incoming.filter((url) => !seen.has(url));
+        if (added.length === 0) return trimAmount > 0 ? base : prev;
+        return [...base, ...added];
+      });
+      if (trimAmount > 0) {
+        setIdx((current) => Math.max(0, current - trimAmount));
+      }
+    } catch (err) {
       console.error("Photo refresh failed:", err);
-    })
-    .finally(() => {
-      isRefreshing.current = false;
-    });
+    } finally {
+      busy.current = false;
+    }
+  })();
 }
 
 export async function insertUpcomingPhotos(
@@ -98,30 +117,3 @@ export async function insertUpcomingPhotos(
   });
 }
 
-export function refetchPhotos(
-  photos: string[],
-  idx: number,
-  setPhotos: Dispatch<SetStateAction<string[]>>,
-  setIdx: Dispatch<SetStateAction<number>>,
-  isFetching: MutableRefObject<boolean>,
-  behindBuffer: number,
-): void {
-  isFetching.current = true;
-  void (async () => {
-    try {
-      const newPhotos = await getPhotoList();
-      if (newPhotos.length === 0) return;
-
-      const combined = [...photos, ...newPhotos];
-      const trimAmount = Math.max(0, idx - behindBuffer);
-      setPhotos(trimAmount > 0 ? combined.slice(trimAmount) : combined);
-      if (trimAmount > 0) {
-        setIdx((currentIdx) => Math.max(0, currentIdx - trimAmount));
-      }
-    } catch (err) {
-      console.error("Photo list request failed:", err);
-    } finally {
-      isFetching.current = false;
-    }
-  })();
-}

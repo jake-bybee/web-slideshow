@@ -65,20 +65,45 @@ func (c *Client) Share(ctx context.Context, originalPath string) (string, error)
 }
 
 func (c *Client) shareExisting(ctx context.Context, stationPath string) (string, error) {
-	link, err := c.create(ctx, stationPath, false)
-	if !missingFile(err) {
-		return link, err
-	}
-	if alt := extensionCase(stationPath); alt != "" {
-		link, altErr := c.create(ctx, alt, false)
-		if altErr == nil || !missingFile(altErr) {
-			return link, altErr
+	candidates := pathCandidates(stationPath)
+	tried := map[string]bool{}
+	var first error
+	for _, candidate := range candidates {
+		if tried[candidate] {
+			continue
+		}
+		tried[candidate] = true
+		link, err := c.create(ctx, candidate, false)
+		if err == nil || !missingFile(err) {
+			return link, err
+		}
+		if first == nil {
+			first = err
 		}
 	}
-	if found, ok := c.findInFolder(ctx, stationPath); ok {
-		return c.create(ctx, found, false)
+	for _, candidate := range candidates {
+		found, ok := c.findInFolder(ctx, candidate)
+		if ok && !tried[found] {
+			return c.create(ctx, found, false)
+		}
 	}
-	return "", err
+	return "", first
+}
+
+func pathCandidates(stationPath string) []string {
+	candidates := []string{stationPath}
+	if alt := extensionCase(stationPath); alt != "" {
+		candidates = append(candidates, alt)
+	}
+	flipped := uploadAlternate(stationPath)
+	if flipped == "" {
+		return candidates
+	}
+	candidates = append(candidates, flipped)
+	if alt := extensionCase(flipped); alt != "" {
+		candidates = append(candidates, alt)
+	}
+	return candidates
 }
 
 func extensionCase(stationPath string) string {

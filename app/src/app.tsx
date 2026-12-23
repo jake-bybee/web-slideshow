@@ -3,8 +3,7 @@ import Slideshow from "./Slideshow";
 import {
   initializePhotoList,
   insertUpcomingPhotos,
-  refetchPhotos,
-  refreshPhotos,
+  refreshWhenLow,
 } from "./helpers/go_api";
 import { isVideoUrl } from "./helpers/media_type";
 import { appConfig } from "./config";
@@ -13,8 +12,6 @@ function App() {
   const [photos, setPhotos] = useState<string[]>([]);
   const [idx, setIdx] = useState(0);
   const isRefreshing = useRef(false);
-  const isFetching = useRef(false);
-  const refreshedRef = useRef(false);
   const idxRef = useRef(idx);
   idxRef.current = idx;
   const [loading, setLoading] = useState(true);
@@ -138,28 +135,21 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const photosLeft = photos.length - idx;
     if (
-      photos.length - idx <= appConfig.refreshThreshold &&
-      !isRefreshing.current &&
-      !refreshedRef.current
+      photos.length === 0 ||
+      photosLeft > appConfig.refreshThreshold ||
+      isRefreshing.current
     ) {
-      isRefreshing.current = true;
-      refreshedRef.current = true;
-      refreshPhotos(isRefreshing);
+      return;
     }
-
-    const ahead = photos.length - idx - 1;
-    if (ahead <= appConfig.fetchThreshold && !isFetching.current) {
-      refetchPhotos(
-        photos,
-        idx,
-        setPhotos,
-        setIdx,
-        isFetching,
-        appConfig.behindBuffer,
-      );
-      refreshedRef.current = false;
-    }
+    refreshWhenLow(
+      idx,
+      setPhotos,
+      setIdx,
+      isRefreshing,
+      appConfig.behindBuffer,
+    );
   }, [photos, idx]);
 
   useEffect(() => {

@@ -64,6 +64,38 @@ func TestShareReportsMissingFile(t *testing.T) {
 	}
 }
 
+func TestShareFallsBackWithoutUploadDir(t *testing.T) {
+	const file = "a2dc1798-ace5-443f-98b7-c96a1b7084d6.HEIC"
+	original := "/mnt/immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/a2/dc/" + file
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Query().Get("method") {
+		case "login":
+			_, _ = w.Write([]byte(`{"success":true,"data":{"sid":"sid","synotoken":"tok"}}`))
+		case "create":
+			if strings.Contains(r.URL.Query().Get("path"), "/upload/") {
+				_, _ = w.Write([]byte(`{"success":false,"error":{"code":408}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"success":true,"data":{"links":[{"url":"http://nas.local:5000/fbsharing/plain","error":0}]}}`))
+		case "list":
+			_, _ = w.Write([]byte(`{"success":true,"data":{"files":[]}}`))
+		default:
+			t.Errorf("unexpected method %s", r.URL.Query().Get("method"))
+		}
+	}))
+	defer server.Close()
+
+	client := New(server.URL, "user", "secret", []Mount{{Path: "/mnt/immich/upload", Share: "/photos/Immich"}})
+	link, err := client.Share(context.Background(), original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if link != server.URL+"/fbsharing/plain" {
+		t.Fatal(link)
+	}
+}
+
 func TestShareUsesExtensionOnDisk(t *testing.T) {
 	const file = "a2dc1798-ace5-443f-98b7-c96a1b7084d6"
 	original := "/mnt/immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/a2/dc/" + file + ".HEIC"

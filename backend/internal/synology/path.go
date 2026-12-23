@@ -64,6 +64,26 @@ func joinShare(share, relative string) string {
 	return path.Join(share, rel)
 }
 
+func uploadAlternate(stationPath string) string {
+	parts := strings.Split(strings.Trim(filepath.ToSlash(stationPath), "/"), "/")
+	for i, part := range parts {
+		if strings.EqualFold(part, "upload") && i+1 < len(parts) && userFolder.MatchString(parts[i+1]) {
+			next := append([]string{}, parts[:i]...)
+			next = append(next, parts[i+1:]...)
+			return "/" + strings.Join(next, "/")
+		}
+	}
+	for i, part := range parts {
+		if userFolder.MatchString(part) {
+			next := append([]string{}, parts[:i]...)
+			next = append(next, "upload")
+			next = append(next, parts[i:]...)
+			return "/" + strings.Join(next, "/")
+		}
+	}
+	return ""
+}
+
 func uploadTail(original string) (string, bool) {
 	parts := strings.Split(filepath.ToSlash(original), "/")
 	for i := 0; i < len(parts)-1; i++ {
