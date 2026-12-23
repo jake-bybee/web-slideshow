@@ -53,7 +53,7 @@ func TestPhotosRefreshMetadataAndStatic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := New(config.Config{PhotoCount: 3, ImmichAPI: api, APIKey: "secret", FrontendDir: dir}, immich.New(api, "secret"), []byte("openapi: 3.0.3\n"), nil)
+	app := New(config.Config{PhotoCount: 3, ImmichAPI: api, APIKey: "secret", FrontendDir: dir}, immich.New(api, "secret"), []byte("openapi: 3.0.3\n"), nil, nil)
 
 	photos := httptest.NewRecorder()
 	app.ServeHTTP(photos, httptest.NewRequest(http.MethodGet, "/photos", nil))
@@ -121,7 +121,7 @@ func TestSearchFaces(t *testing.T) {
 		Name:      "Ada",
 		BirthDate: &birthDate,
 		Distance:  0.2,
-	}}})
+	}}}, nil)
 
 	body := bytes.NewBufferString(`{"embedding":[`)
 	for i := 0; i < faces.EmbeddingSize; i++ {

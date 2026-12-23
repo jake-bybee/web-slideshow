@@ -94,6 +94,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /doorbell/upcoming:
+    get:
+      operationId: takeDoorbellUpcoming
+      summary: Doorbell frames ready to insert after the preloaded slides
+      responses:
+        "200":
+          description: URLs to insert. Empty when nothing is waiting. Each call takes the waiting URLs.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+  /doorbell/frames/{id}:
+    get:
+      operationId: getDoorbellFrame
+      summary: Annotated doorbell JPEG
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: JPEG with a green face box and a banner.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Unknown frame.
   /api/assets/{id}:
     get:
       operationId: getAssetMetadata

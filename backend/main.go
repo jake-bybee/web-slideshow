@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"backend/internal/config"
+	"backend/internal/doorbell"
 	"backend/internal/faces"
 	"backend/internal/immich"
 	"backend/internal/server"
@@ -40,9 +41,12 @@ func main() {
 	}
 	defer faceStore.Close()
 
+	door := doorbell.NewQueue(cfg.PublicBaseURL)
+	go doorbell.Watch(context.Background(), cfg, immich.New(cfg.ImmichAPI, cfg.APIKey), faceStore, door)
+
 	log.Printf("listening on http://%s", cfg.Addr())
-	log.Printf("immich %s, photos %d, frontend %s, face db %s/%s", config.PublicImmichAPI(cfg.ImmichAPI), cfg.PhotoCount, cfg.FrontendDir, cfg.DBHost, cfg.DBName)
-	err = http.ListenAndServe(cfg.Addr(), server.New(cfg, immich.New(cfg.ImmichAPI, cfg.APIKey), openAPISpec, faceStore))
+	log.Printf("immich %s, photos %d, frontend %s, face db %s/%s, doorbell %s", config.PublicImmichAPI(cfg.ImmichAPI), cfg.PhotoCount, cfg.FrontendDir, cfg.DBHost, cfg.DBName, cfg.DoorbellHost)
+	err = http.ListenAndServe(cfg.Addr(), server.New(cfg, immich.New(cfg.ImmichAPI, cfg.APIKey), openAPISpec, faceStore, door))
 	if err != nil {
 		log.Fatal(err)
 	}

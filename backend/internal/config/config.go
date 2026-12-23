@@ -25,6 +25,11 @@ type Config struct {
 	DBSSLMode       string
 	FaceMaxDistance float64
 	FaceMaxResults  int
+	DoorbellHost    string
+	DoorbellPort    string
+	MLURL           string
+	PersonPhotos    int
+	PublicBaseURL   string
 }
 
 func (c Config) Addr() string {
@@ -80,6 +85,10 @@ func FromEnv() (Config, error) {
 	if err != nil || results < 1 || results > 50 {
 		return Config{}, fmt.Errorf("IMMICH_FACE_MAX_RESULTS must be an integer from 1 to 50")
 	}
+	personPhotos, err := strconv.Atoi(env("DOORBELL_PERSON_PHOTOS", "4"))
+	if err != nil || personPhotos < 1 || personPhotos > 40 {
+		return Config{}, fmt.Errorf("DOORBELL_PERSON_PHOTOS must be an integer from 1 to 40")
+	}
 	sslMode := env("IMMICH_DB_SSLMODE", "disable")
 	switch sslMode {
 	case "disable", "require", "verify-ca", "verify-full":
@@ -109,7 +118,30 @@ func FromEnv() (Config, error) {
 		DBSSLMode:       sslMode,
 		FaceMaxDistance: distance,
 		FaceMaxResults:  results,
+		DoorbellHost:    env("UNIFI_DOORBELL_HOST", ""),
+		DoorbellPort:    env("UNIFI_DOORBELL_PORT", "443"),
+		MLURL:           mlURL(apiURL),
+		PersonPhotos:    personPhotos,
+		PublicBaseURL:   publicBase(env("GO_LISTEN_HOST", "127.0.0.1"), port),
 	}, nil
+}
+
+func mlURL(apiURL string) string {
+	if raw := strings.TrimSpace(os.Getenv("IMMICH_ML_URL")); raw != "" {
+		return strings.TrimRight(raw, "/")
+	}
+	u, err := url.Parse(apiURL)
+	if err != nil || u.Hostname() == "" {
+		return "http://127.0.0.1:3003"
+	}
+	return "http://" + net.JoinHostPort(u.Hostname(), "3003")
+}
+
+func publicBase(host, port string) string {
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
 }
 
 func NormalizeImmichAPI(raw string) (string, error) {

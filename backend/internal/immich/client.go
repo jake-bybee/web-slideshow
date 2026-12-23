@@ -69,6 +69,13 @@ func (c *Client) RandomImageURLs(ctx context.Context, size int) ([]string, error
 	return c.randomAssetURLs(ctx, size, nil)
 }
 
+func (c *Client) PersonMediaURLs(ctx context.Context, personID string, size int) ([]string, error) {
+	if size < 1 || personID == "" {
+		return nil, nil
+	}
+	return c.randomAssetURLs(ctx, size, []string{personID})
+}
+
 func (c *Client) randomAssetURLs(ctx context.Context, size int, personIDs []string) ([]string, error) {
 	filter := randomFilter{
 		Visibility: eq[string]{Eq: "timeline"},

@@ -1,0 +1,83 @@
+package unifi
+
+import (
+	"context"
+	"crypto/tls"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+type Client struct {
+	host     string
+	port     string
+	http     *http.Client
+	snapshot *http.Client
+}
+
+func New(host, port string) *Client {
+	transport := &http.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+	}
+	return &Client{
+		host: host,
+		port: port,
+		http: &http.Client{Transport: transport},
+		snapshot: &http.Client{
+			Timeout:   10 * time.Second,
+			Transport: transport,
+		},
+	}
+}
+
+func (c *Client) Events(ctx context.Context) (*websocket.Conn, error) {
+	endpoint := url.URL{Scheme: "wss", Host: c.host + ":" + c.port, Path: "/proxy/protect/integration/v1/subscribe/events"}
+	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(dialCtx, endpoint.String(), &websocket.DialOptions{HTTPClient: c.http})
+	if err != nil {
+		return nil, err
+	}
+	conn.SetReadLimit(1 << 20)
+	return conn, nil
+}
+
+func (c *Client) Snapshot(ctx context.Context, cameraID string) ([]byte, error) {
+	endpoint := url.URL{
+		Scheme:   "https",
+		Host:     c.host + ":" + c.port,
+		Path:     "/proxy/protect/integration/v1/cameras/" + url.PathEscape(cameraID) + "/snapshot",
+		RawQuery: "highQuality=true",
+	}
+	body, err := c.getJPEG(ctx, endpoint.String())
+	if err == nil {
+		return body, nil
+	}
+	fallback := url.URL{Scheme: "https", Host: c.host + ":" + c.port, Path: "/snap.jpeg"}
+	return c.getJPEG(ctx, fallback.String())
+}
+
+func (c *Client) getJPEG(ctx context.Context, rawURL string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "image/jpeg")
+	resp, err := c.snapshot.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 12<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK || len(body) < 3 || body[0] != 0xff || body[1] != 0xd8 {
+		return nil, fmt.Errorf("snapshot %s: status %d", rawURL, resp.StatusCode)
+	}
+	return body, nil
+}

@@ -84,4 +84,8 @@ export const appConfig = {
     "VITE_GO_METADATA_PATH",
     import.meta.env.VITE_GO_METADATA_PATH,
   ),
+  upcomingUrl: apiUrl(
+    "VITE_GO_UPCOMING_PATH",
+    import.meta.env.VITE_GO_UPCOMING_PATH,
+  ),
 };

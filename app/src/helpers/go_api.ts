@@ -60,6 +60,33 @@ export function refreshPhotos(
     });
 }
 
+export async function insertUpcomingPhotos(
+  idx: number,
+  preloadAhead: number,
+  setPhotos: Dispatch<SetStateAction<string[]>>,
+  preload: (url: string) => Promise<boolean>,
+): Promise<void> {
+  const response = await fetch(appConfig.upcomingUrl);
+  if (!response.ok) {
+    throw new Error(`Upcoming photo request failed with status ${response.status}`);
+  }
+  const photos: unknown = await response.json();
+  if (!Array.isArray(photos) || photos.length === 0) return;
+  const urls = photos.filter((photo: unknown): photo is string => typeof photo === "string");
+  const ready: string[] = [];
+  for (const url of urls) {
+    if (await preload(url)) ready.push(url);
+  }
+  if (ready.length === 0) return;
+
+  setPhotos((prev) => {
+    const insert = ready.filter((url) => !prev.includes(url));
+    if (insert.length === 0) return prev;
+    const at = Math.min(prev.length, Math.max(0, idx + preloadAhead + 1));
+    return [...prev.slice(0, at), ...insert, ...prev.slice(at)];
+  });
+}
+
 export function refetchPhotos(
   photos: string[],
   idx: number,

@@ -12,6 +12,8 @@ func TestOpenAPICoversFrontendRoutes(t *testing.T) {
 		"/refresh:",
 		"/api/assets/{id}:",
 		"/faces/search:",
+		"/doorbell/upcoming:",
+		"/doorbell/frames/{id}:",
 		"apiKey",
 		"MediaAssetLocationMetadata",
 	} {

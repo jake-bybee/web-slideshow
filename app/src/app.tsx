@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import Slideshow from "./Slideshow";
 import {
   initializePhotoList,
+  insertUpcomingPhotos,
   refetchPhotos,
   refreshPhotos,
 } from "./helpers/go_api";
@@ -14,6 +15,8 @@ function App() {
   const isRefreshing = useRef(false);
   const isFetching = useRef(false);
   const refreshedRef = useRef(false);
+  const idxRef = useRef(idx);
+  idxRef.current = idx;
   const [loading, setLoading] = useState(true);
 
   const preloadUrl = useCallback(
@@ -143,6 +146,26 @@ function App() {
       },
     );
   }, [photos, loading, preloadAhead, preloadUrl]);
+
+  useEffect(() => {
+    const preloadReady = (url: string) =>
+      new Promise<boolean>((resolve) => {
+        preloadUrl(url, () => resolve(false), () => resolve(true));
+      });
+    const pull = () => {
+      void insertUpcomingPhotos(
+        idxRef.current,
+        appConfig.preloadAhead,
+        setPhotos,
+        preloadReady,
+      ).catch((err: unknown) => {
+        console.error("Upcoming photo request failed:", err);
+      });
+    };
+    pull();
+    const id = window.setInterval(pull, 2000);
+    return () => window.clearInterval(id);
+  }, [preloadUrl]);
 
   useEffect(() => {
     const url = photos[idx + appConfig.preloadAhead];

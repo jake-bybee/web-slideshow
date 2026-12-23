@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"backend/internal/config"
+	"backend/internal/doorbell"
 	"backend/internal/faces"
 	"backend/internal/immich"
 )
@@ -21,18 +22,20 @@ type handler struct {
 	frontendDir string
 	client      *immich.Client
 	faces       faces.Searcher
+	doorbell    *doorbell.Queue
 	spec        []byte
 
 	mu   sync.RWMutex
 	urls []string
 }
 
-func New(cfg config.Config, client *immich.Client, spec []byte, searcher faces.Searcher) http.Handler {
+func New(cfg config.Config, client *immich.Client, spec []byte, searcher faces.Searcher, door *doorbell.Queue) http.Handler {
 	h := &handler{
 		photoCount:  cfg.PhotoCount,
 		frontendDir: cfg.FrontendDir,
 		client:      client,
 		faces:       searcher,
+		doorbell:    door,
 		spec:        spec,
 		urls:        []string{},
 	}
@@ -41,6 +44,8 @@ func New(cfg config.Config, client *immich.Client, spec []byte, searcher faces.S
 	mux.HandleFunc("GET /refresh", h.refreshPhotos)
 	mux.HandleFunc("GET /api/assets/{id}", h.assetMetadata)
 	mux.HandleFunc("POST /faces/search", h.searchFaces)
+	mux.HandleFunc("GET /doorbell/upcoming", h.upcoming)
+	mux.HandleFunc("GET /doorbell/frames/{id}", h.doorbellFrame)
 	mux.HandleFunc("GET /openapi.yaml", h.openAPI)
 	mux.HandleFunc("GET /", h.frontend)
 	return withCORS(mux)
@@ -67,6 +72,30 @@ func (h *handler) refreshPhotos(w http.ResponseWriter, r *http.Request) {
 	h.urls = urls
 	h.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) upcoming(w http.ResponseWriter, _ *http.Request) {
+	if h.doorbell == nil {
+		writeJSON(w, http.StatusOK, []string{})
+		return
+	}
+	writeJSON(w, http.StatusOK, h.doorbell.TakePending())
+}
+
+func (h *handler) doorbellFrame(w http.ResponseWriter, r *http.Request) {
+	if h.doorbell == nil {
+		http.NotFound(w, r)
+		return
+	}
+	frame, ok := h.doorbell.Frame(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(frame)
 }
 
 func (h *handler) searchFaces(w http.ResponseWriter, r *http.Request) {
