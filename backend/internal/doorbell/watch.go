@@ -18,7 +18,11 @@ func Watch(ctx context.Context, cfg config.Config, photos *immich.Client, matche
 	if cfg.DoorbellHost == "" {
 		return
 	}
-	camera := unifi.New(cfg.DoorbellHost, cfg.DoorbellPort)
+	if cfg.DoorbellAPIKey == "" {
+		log.Printf("doorbell stream disabled: set UNIFI_API_KEY")
+		return
+	}
+	camera := unifi.New(cfg.DoorbellHost, cfg.DoorbellPort, cfg.DoorbellAPIKey)
 	for {
 		if ctx.Err() != nil {
 			return

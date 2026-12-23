@@ -15,18 +15,20 @@ import (
 type Client struct {
 	host     string
 	port     string
+	apiKey   string
 	http     *http.Client
 	snapshot *http.Client
 }
 
-func New(host, port string) *Client {
+func New(host, port, apiKey string) *Client {
 	transport := &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 	}
 	return &Client{
-		host: host,
-		port: port,
-		http: &http.Client{Transport: transport},
+		host:   host,
+		port:   port,
+		apiKey: apiKey,
+		http:   &http.Client{Transport: transport},
 		snapshot: &http.Client{
 			Timeout:   10 * time.Second,
 			Transport: transport,
@@ -38,7 +40,10 @@ func (c *Client) Events(ctx context.Context) (*websocket.Conn, error) {
 	endpoint := url.URL{Scheme: "wss", Host: c.host + ":" + c.port, Path: "/proxy/protect/integration/v1/subscribe/events"}
 	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	conn, _, err := websocket.Dial(dialCtx, endpoint.String(), &websocket.DialOptions{HTTPClient: c.http})
+	conn, _, err := websocket.Dial(dialCtx, endpoint.String(), &websocket.DialOptions{
+		HTTPClient: c.http,
+		HTTPHeader: c.headers(),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -61,12 +66,23 @@ func (c *Client) Snapshot(ctx context.Context, cameraID string) ([]byte, error) 
 	return c.getJPEG(ctx, fallback.String())
 }
 
+func (c *Client) headers() http.Header {
+	header := make(http.Header)
+	if c.apiKey != "" {
+		header.Set("X-API-Key", c.apiKey)
+	}
+	return header
+}
+
 func (c *Client) getJPEG(ctx context.Context, rawURL string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", "image/jpeg")
+	for key, values := range c.headers() {
+		req.Header[key] = values
+	}
 	resp, err := c.snapshot.Do(req)
 	if err != nil {
 		return nil, err

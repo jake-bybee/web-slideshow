@@ -27,6 +27,7 @@ type Config struct {
 	FaceMaxResults  int
 	DoorbellHost    string
 	DoorbellPort    string
+	DoorbellAPIKey  string
 	MLURL           string
 	PersonPhotos    int
 	PublicBaseURL   string
@@ -120,6 +121,7 @@ func FromEnv() (Config, error) {
 		FaceMaxResults:  results,
 		DoorbellHost:    env("UNIFI_DOORBELL_HOST", ""),
 		DoorbellPort:    env("UNIFI_DOORBELL_PORT", "443"),
+		DoorbellAPIKey:  strings.TrimSpace(os.Getenv("UNIFI_API_KEY")),
 		MLURL:           mlURL(apiURL),
 		PersonPhotos:    personPhotos,
 		PublicBaseURL:   publicBase(env("GO_LISTEN_HOST", "127.0.0.1"), port),
