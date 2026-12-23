@@ -14,25 +14,23 @@ import (
 )
 
 type Client struct {
-	base  string
-	user  string
-	pass  string
-	mount string
-	share string
-	http  *http.Client
-	mu    sync.Mutex
-	sid   string
-	token string
-	links map[string]string
+	base   string
+	user   string
+	pass   string
+	mounts []Mount
+	http   *http.Client
+	mu     sync.Mutex
+	sid    string
+	token  string
+	links  map[string]string
 }
 
-func New(base, user, password, mount, share string) *Client {
+func New(base, user, password string, mounts []Mount) *Client {
 	return &Client{
-		base:  strings.TrimRight(base, "/"),
-		user:  user,
-		pass:  password,
-		mount: mount,
-		share: share,
+		base:   strings.TrimRight(base, "/"),
+		user:   user,
+		pass:   password,
+		mounts: mounts,
 		http: &http.Client{
 			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
@@ -44,7 +42,7 @@ func New(base, user, password, mount, share string) *Client {
 }
 
 func (c *Client) Share(ctx context.Context, originalPath string) (string, error) {
-	stationPath, err := SharePath(originalPath, c.mount, c.share)
+	stationPath, err := SharePath(originalPath, c.mounts)
 	if err != nil {
 		return "", err
 	}

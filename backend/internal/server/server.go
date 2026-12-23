@@ -45,7 +45,11 @@ func New(cfg config.Config, client *immich.Client, spec []byte, searcher faces.S
 	mux.HandleFunc("GET /photos", h.listPhotos)
 	mux.HandleFunc("GET /refresh", h.refreshPhotos)
 	if cfg.SynologyEnabled() {
-		h.shares = synology.New(cfg.SynologyURL, cfg.SynologyUser, cfg.SynologyPassword, cfg.SynologyMount, cfg.SynologyShare)
+		mounts := []synology.Mount{{Path: cfg.SynologyMount, Share: cfg.SynologyShare}}
+		if cfg.SynologyLibraryMount != "" && cfg.SynologyLibraryShare != "" {
+			mounts = append(mounts, synology.Mount{Path: cfg.SynologyLibraryMount, Share: cfg.SynologyLibraryShare})
+		}
+		h.shares = synology.New(cfg.SynologyURL, cfg.SynologyUser, cfg.SynologyPassword, mounts)
 	}
 	mux.HandleFunc("GET /api/assets/{id}/share", h.shareAsset)
 	mux.HandleFunc("GET /api/assets/{id}", h.assetMetadata)

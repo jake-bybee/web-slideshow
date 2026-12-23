@@ -3,28 +3,32 @@ package synology
 import "testing"
 
 func TestSharePath(t *testing.T) {
-	got, err := SharePath("/mnt/immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/IMG.jpg", "/mnt/immich/upload", "/photos/Immich")
+	mounts := []Mount{
+		{Path: "/mnt/immich/upload", Share: "/photos/Immich"},
+		{Path: "/mnt/synology/photo", Share: "/photo"},
+	}
+	got, err := SharePath("/mnt/immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/IMG.jpg", mounts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != "/photos/Immich/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/IMG.jpg" {
 		t.Fatal(got)
 	}
-	container, err := SharePath("/data/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/ab/cd/IMG.jpg", "/mnt/immich/upload", "/photos/Immich")
+	container, err := SharePath("/data/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/ab/cd/IMG.jpg", mounts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if container != "/photos/Immich/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/ab/cd/IMG.jpg" {
 		t.Fatal(container)
 	}
-	nested, err := SharePath("/usr/src/app/upload/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/ab/cd/IMG.jpg", "/mnt/immich/upload", "/photos/Immich")
+	external, err := SharePath("/mnt/synology/photo/Olson Family/Photographs & Memories/from_chuck/Chuck's Olson Lightroom Catalogue/Olson Catalogue 17.2.16 Smart Previews.lrdata/2/20D3/20D31798-ACE5-443F-98B7-C96A1B7084D6.dng", mounts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if nested != "/photos/Immich/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/ab/cd/IMG.jpg" {
-		t.Fatal(nested)
+	if external != "/photo/Olson Family/Photographs & Memories/from_chuck/Chuck's Olson Lightroom Catalogue/Olson Catalogue 17.2.16 Smart Previews.lrdata/2/20D3/20D31798-ACE5-443F-98B7-C96A1B7084D6.dng" {
+		t.Fatal(external)
 	}
-	if _, err := SharePath("/other/IMG.jpg", "/mnt/immich/upload", "/photos/Immich"); err == nil {
-		t.Fatal("expected a path outside the mount to fail")
+	if _, err := SharePath("/other/IMG.jpg", mounts); err == nil {
+		t.Fatal("expected a path outside the mounts to fail")
 	}
 }

@@ -19,7 +19,7 @@ func TestShareCreatesPublicLink(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := New(server.URL, "user", "secret", "/mnt/immich", "/photos/Immich")
+	client := New(server.URL, "user", "secret", []Mount{{Path: "/mnt/immich", Share: "/photos/Immich"}})
 	link, err := client.Share(context.Background(), "/mnt/immich/library/IMG.jpg")
 	if err != nil {
 		t.Fatal(err)

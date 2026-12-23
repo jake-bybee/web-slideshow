@@ -11,31 +11,33 @@ import (
 )
 
 type Config struct {
-	ListenHost       string
-	ListenPort       string
-	PhotoCount       int
-	ImmichAPI        string
-	APIKey           string
-	FrontendDir      string
-	DBHost           string
-	DBPort           string
-	DBUser           string
-	DBPassword       string
-	DBName           string
-	DBSSLMode        string
-	FaceMaxDistance  float64
-	FaceMaxResults   int
-	DoorbellHost     string
-	DoorbellPort     string
-	DoorbellAPIKey   string
-	MLURL            string
-	PersonPhotos     int
-	PublicBaseURL    string
-	SynologyURL      string
-	SynologyUser     string
-	SynologyPassword string
-	SynologyMount    string
-	SynologyShare    string
+	ListenHost           string
+	ListenPort           string
+	PhotoCount           int
+	ImmichAPI            string
+	APIKey               string
+	FrontendDir          string
+	DBHost               string
+	DBPort               string
+	DBUser               string
+	DBPassword           string
+	DBName               string
+	DBSSLMode            string
+	FaceMaxDistance      float64
+	FaceMaxResults       int
+	DoorbellHost         string
+	DoorbellPort         string
+	DoorbellAPIKey       string
+	MLURL                string
+	PersonPhotos         int
+	PublicBaseURL        string
+	SynologyURL          string
+	SynologyUser         string
+	SynologyPassword     string
+	SynologyMount        string
+	SynologyShare        string
+	SynologyLibraryMount string
+	SynologyLibraryShare string
 }
 
 func (c Config) Addr() string {
@@ -110,31 +112,33 @@ func FromEnv() (Config, error) {
 	}
 
 	return Config{
-		ListenHost:       env("GO_LISTEN_HOST", "127.0.0.1"),
-		ListenPort:       port,
-		PhotoCount:       count,
-		ImmichAPI:        apiURL,
-		APIKey:           apiKey,
-		FrontendDir:      frontend,
-		DBHost:           env("IMMICH_DB_HOST", "127.0.0.1"),
-		DBPort:           env("IMMICH_DB_PORT", "5432"),
-		DBUser:           env("IMMICH_DB_USER", "postgres"),
-		DBPassword:       os.Getenv("IMMICH_DB_PASSWORD"),
-		DBName:           env("IMMICH_DB_NAME", "immich"),
-		DBSSLMode:        sslMode,
-		FaceMaxDistance:  distance,
-		FaceMaxResults:   results,
-		DoorbellHost:     env("UNIFI_DOORBELL_HOST", ""),
-		DoorbellPort:     env("UNIFI_DOORBELL_PORT", "443"),
-		DoorbellAPIKey:   strings.TrimSpace(os.Getenv("UNIFI_API_KEY")),
-		MLURL:            mlURL(apiURL),
-		PersonPhotos:     personPhotos,
-		PublicBaseURL:    publicBase(env("GO_LISTEN_HOST", "127.0.0.1"), port),
-		SynologyURL:      strings.TrimRight(strings.TrimSpace(os.Getenv("SYNOLOGY_URL")), "/"),
-		SynologyUser:     strings.TrimSpace(os.Getenv("SYNOLOGY_USERNAME")),
-		SynologyPassword: os.Getenv("SYNOLOGY_PASSWORD"),
-		SynologyMount:    strings.TrimSpace(os.Getenv("SYNOLOGY_MOUNT")),
-		SynologyShare:    strings.TrimSpace(os.Getenv("SYNOLOGY_SHARE")),
+		ListenHost:           env("GO_LISTEN_HOST", "127.0.0.1"),
+		ListenPort:           port,
+		PhotoCount:           count,
+		ImmichAPI:            apiURL,
+		APIKey:               apiKey,
+		FrontendDir:          frontend,
+		DBHost:               env("IMMICH_DB_HOST", "127.0.0.1"),
+		DBPort:               env("IMMICH_DB_PORT", "5432"),
+		DBUser:               env("IMMICH_DB_USER", "postgres"),
+		DBPassword:           os.Getenv("IMMICH_DB_PASSWORD"),
+		DBName:               env("IMMICH_DB_NAME", "immich"),
+		DBSSLMode:            sslMode,
+		FaceMaxDistance:      distance,
+		FaceMaxResults:       results,
+		DoorbellHost:         env("UNIFI_DOORBELL_HOST", ""),
+		DoorbellPort:         env("UNIFI_DOORBELL_PORT", "443"),
+		DoorbellAPIKey:       strings.TrimSpace(os.Getenv("UNIFI_API_KEY")),
+		MLURL:                mlURL(apiURL),
+		PersonPhotos:         personPhotos,
+		PublicBaseURL:        publicBase(env("GO_LISTEN_HOST", "127.0.0.1"), port),
+		SynologyURL:          strings.TrimRight(strings.TrimSpace(os.Getenv("SYNOLOGY_URL")), "/"),
+		SynologyUser:         strings.TrimSpace(os.Getenv("SYNOLOGY_USERNAME")),
+		SynologyPassword:     os.Getenv("SYNOLOGY_PASSWORD"),
+		SynologyMount:        strings.TrimSpace(os.Getenv("SYNOLOGY_MOUNT")),
+		SynologyShare:        strings.TrimSpace(os.Getenv("SYNOLOGY_SHARE")),
+		SynologyLibraryMount: strings.TrimSpace(os.Getenv("SYNOLOGY_LIBRARY_MOUNT")),
+		SynologyLibraryShare: strings.TrimSpace(os.Getenv("SYNOLOGY_LIBRARY_SHARE")),
 	}, nil
 }
 
