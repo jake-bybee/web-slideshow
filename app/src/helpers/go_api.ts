@@ -35,6 +35,7 @@ export async function initializePhotoList(
   let lastError: unknown;
   for (let attempt = 0; attempt <= retryCount; attempt++) {
     try {
+      await requestRefresh();
       const photos = await getPhotoList();
       if (photos.length > 0) {
         setPhotos(photos);
