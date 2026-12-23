@@ -68,11 +68,15 @@ func (c *Client) create(ctx context.Context, stationPath string, retried bool) (
 	if err != nil {
 		return "", err
 	}
+	encodedPath, err := json.Marshal([]string{stationPath})
+	if err != nil {
+		return "", err
+	}
 	payload, err := c.call(ctx, url.Values{
 		"api":          {"SYNO.FileStation.Sharing"},
 		"version":      {"3"},
 		"method":       {"create"},
-		"path":         {`"` + stationPath + `"`},
+		"path":         {string(encodedPath)},
 		"date_expired": {`"` + time.Now().AddDate(0, 0, 7).Format("2006-01-02") + `"`},
 		"_sid":         {sid},
 		"SynoToken":    {token},
@@ -89,7 +93,7 @@ func (c *Client) create(ctx context.Context, stationPath string, retried bool) (
 			c.clearSession()
 			return c.create(ctx, stationPath, true)
 		}
-		return "", fmt.Errorf("synology share failed: %d", code)
+		return "", fmt.Errorf("synology share failed: %d: %s", code, stationPath)
 	}
 	var data struct {
 		Links []struct {
