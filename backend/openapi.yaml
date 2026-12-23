@@ -1,0 +1,215 @@
+openapi: 3.0.3
+info:
+  title: Web Slideshow API
+  version: 0.1.0
+  description: |
+    Contract between the Go backend and the React slideshow.
+    GET /photos returns absolute Immich media URLs. Stills use the preview
+    thumbnail. Videos and live photos use /video/playback. Each URL includes
+    the Immich API key as the apiKey query parameter so the browser can load it.
+    The asset id is the /assets/{uuid} path segment, which GET /api/assets/{id}
+    uses for paused-slide metadata.
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /photos:
+    get:
+      operationId: listPhotos
+      summary: Current in-memory photo URLs
+      responses:
+        "200":
+          description: JSON array of thumbnail URLs. Empty array when nothing is cached yet.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                  format: uri
+                  example: https://photos.example.com/api/assets/11111111-1111-4111-8111-111111111111/thumbnail?size=preview&apiKey=replace-me
+  /refresh:
+    get:
+      operationId: refreshPhotos
+      summary: Replace the cache from Immich
+      description: |
+        Loads people from Immich and keeps anyone whose birthDate month and day
+        match today. When someone matches, the cache is random timeline assets
+        that include any of those people. Otherwise it is a random asset set.
+        The previous cache is kept when Immich fails.
+      responses:
+        "204":
+          description: Cache replaced. The previous cache is kept when Immich fails.
+        "502":
+          description: Immich search failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /faces/search:
+    post:
+      operationId: searchFaces
+      summary: Match a face embedding against the Immich library
+      description: |
+        Compares a 512-dimension face embedding with face_search in the Immich
+        database. The embedding must come from Immich's face model. The server
+        normalizes it and returns the closest named people within the distance cutoff.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [embedding]
+              properties:
+                embedding:
+                  type: array
+                  minItems: 512
+                  maxItems: 512
+                  items:
+                    type: number
+      responses:
+        "200":
+          description: People in the library close to the embedding.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [found, matches]
+                properties:
+                  found:
+                    type: boolean
+                  matches:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/FaceMatch"
+        "400":
+          description: Embedding is missing, the wrong length, or not finite.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: The database query failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/assets/{id}:
+    get:
+      operationId: getAssetMetadata
+      summary: Asset metadata for the paused slideshow
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Immich asset payload. The slideshow reads the fields below.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaAssetLocationMetadata"
+        "400":
+          description: Asset id is not a UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Immich could not be reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /openapi.yaml:
+    get:
+      operationId: getOpenAPI
+      summary: This contract
+      responses:
+        "200":
+          description: OpenAPI document
+          content:
+            application/yaml:
+              schema:
+                type: string
+components:
+  schemas:
+    FaceMatch:
+      type: object
+      required: [personId, name, distance]
+      properties:
+        personId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        birthDate:
+          type: string
+          nullable: true
+        distance:
+          type: number
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    MediaAssetLocationMetadata:
+      type: object
+      required: [id, fileCreatedAt, localDateTime, ownerId, owner]
+      properties:
+        id:
+          type: string
+        fileCreatedAt:
+          type: string
+        localDateTime:
+          type: string
+        ownerId:
+          type: string
+        owner:
+          type: object
+          required: [id, email, name]
+          properties:
+            id:
+              type: string
+            email:
+              type: string
+            name:
+              type: string
+        exifInfo:
+          type: object
+          nullable: true
+          properties:
+            latitude:
+              type: number
+              nullable: true
+            longitude:
+              type: number
+              nullable: true
+            city:
+              type: string
+              nullable: true
+            state:
+              type: string
+              nullable: true
+            country:
+              type: string
+              nullable: true
+            timeZone:
+              type: string
+              nullable: true
+            dateTimeOriginal:
+              type: string
+              nullable: true
+            make:
+              type: string
+              nullable: true
+            model:
+              type: string
+              nullable: true
+            lensModel:
+              type: string
+              nullable: true

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+#MISE description="Run the frontend and backend for local testing"
+#MISE alias="dev-test"
+
+set -euo pipefail
+
+root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+cd "$root"
+
+for file in backend/.env app/.env; do
+  if [[ ! -f $file ]]; then
+    printf 'missing %s\n' "$file" >&2
+    exit 1
+  fi
+done
+
+command -v go >/dev/null || { printf 'go is not installed\n' >&2; exit 1; }
+command -v pnpm >/dev/null || { printf 'pnpm is not installed\n' >&2; exit 1; }
+
+prefix() {
+  local tag=$1
+  local line
+  while IFS= read -r line || [[ -n $line ]]; do
+    printf '[%s] %s\n' "$tag" "$line"
+  done
+}
+
+cleanup() {
+  trap - EXIT INT TERM
+  kill 0 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+printf 'backend  http://127.0.0.1:8080\n'
+printf 'frontend http://127.0.0.1:5173\n'
+printf 'stop with Ctrl+C\n'
+
+(cd backend && go run .) 2>&1 | prefix be &
+be=$!
+(cd app && pnpm dev --host 127.0.0.1 --port 5173) 2>&1 | prefix fe &
+fe=$!
+
+while kill -0 "$be" 2>/dev/null && kill -0 "$fe" 2>/dev/null; do
+  sleep 1
+done

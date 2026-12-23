@@ -1,1 +1,57 @@
-p
+package main
+
+import (
+	"context"
+	_ "embed"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"backend/internal/config"
+	"backend/internal/faces"
+	"backend/internal/immich"
+	"backend/internal/server"
+)
+
+//go:embed openapi.yaml
+var openAPISpec []byte
+
+func main() {
+	config.LoadDotEnv()
+	cfg, err := config.FromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if cfg.FrontendDir == "" {
+		log.Printf("frontend build not found; API only. Set FRONTEND_DIR or build app/dist")
+	} else if _, err := os.Stat(cfg.FrontendDir); err != nil {
+		log.Printf("frontend dir %s is not readable; API only", cfg.FrontendDir)
+		cfg.FrontendDir = ""
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	faceStore, err := faces.Connect(ctx, cfg.DatabaseURL(), cfg.FaceMaxDistance, cfg.FaceMaxResults)
+	cancel()
+	if err != nil {
+		log.Fatalf("immich database %s/%s: %s", cfg.DBHost, cfg.DBName, redactSecret(err.Error(), cfg.DBPassword))
+	}
+	defer faceStore.Close()
+
+	log.Printf("listening on http://%s", cfg.Addr())
+	log.Printf("immich %s, photos %d, frontend %s, face db %s/%s", config.PublicImmichAPI(cfg.ImmichAPI), cfg.PhotoCount, cfg.FrontendDir, cfg.DBHost, cfg.DBName)
+	err = http.ListenAndServe(cfg.Addr(), server.New(cfg, immich.New(cfg.ImmichAPI, cfg.APIKey), openAPISpec, faceStore))
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func redactSecret(message, secret string) string {
+	if secret == "" {
+		return message
+	}
+	message = strings.ReplaceAll(message, secret, "*****")
+	return strings.ReplaceAll(message, url.QueryEscape(secret), "*****")
+}

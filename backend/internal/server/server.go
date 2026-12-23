@@ -1,0 +1,189 @@
+package server
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"backend/internal/config"
+	"backend/internal/faces"
+	"backend/internal/immich"
+)
+
+type handler struct {
+	photoCount  int
+	frontendDir string
+	client      *immich.Client
+	faces       faces.Searcher
+	spec        []byte
+
+	mu   sync.RWMutex
+	urls []string
+}
+
+func New(cfg config.Config, client *immich.Client, spec []byte, searcher faces.Searcher) http.Handler {
+	h := &handler{
+		photoCount:  cfg.PhotoCount,
+		frontendDir: cfg.FrontendDir,
+		client:      client,
+		faces:       searcher,
+		spec:        spec,
+		urls:        []string{},
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /photos", h.listPhotos)
+	mux.HandleFunc("GET /refresh", h.refreshPhotos)
+	mux.HandleFunc("GET /api/assets/{id}", h.assetMetadata)
+	mux.HandleFunc("POST /faces/search", h.searchFaces)
+	mux.HandleFunc("GET /openapi.yaml", h.openAPI)
+	mux.HandleFunc("GET /", h.frontend)
+	return withCORS(mux)
+}
+
+func (h *handler) listPhotos(w http.ResponseWriter, _ *http.Request) {
+	h.mu.RLock()
+	urls := append([]string(nil), h.urls...)
+	h.mu.RUnlock()
+	if urls == nil {
+		urls = []string{}
+	}
+	writeJSON(w, http.StatusOK, urls)
+}
+
+func (h *handler) refreshPhotos(w http.ResponseWriter, r *http.Request) {
+	urls, err := h.client.SlideshowURLs(r.Context(), h.photoCount, time.Now())
+	if err != nil {
+		log.Printf("refresh failed: %s", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	h.mu.Lock()
+	h.urls = urls
+	h.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) searchFaces(w http.ResponseWriter, r *http.Request) {
+	if h.faces == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "face search database is not configured"})
+		return
+	}
+	var body struct {
+		Embedding []float64 `json:"embedding"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := decoder.Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "embedding must be a JSON array of numbers"})
+		return
+	}
+	embedding, err := faces.Normalize(body.Embedding)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	matches, err := h.faces.Search(r.Context(), embedding)
+	if err != nil {
+		log.Printf("face search failed: %s", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "face search failed"})
+		return
+	}
+	if matches == nil {
+		matches = []faces.Match{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"found":   len(matches) > 0,
+		"matches": matches,
+	})
+}
+
+func (h *handler) assetMetadata(w http.ResponseWriter, r *http.Request) {
+	asset, err := h.client.Asset(r.Context(), r.PathValue("id"))
+	if err != nil {
+		status := http.StatusBadGateway
+		if strings.Contains(err.Error(), "invalid asset id") {
+			status = http.StatusBadRequest
+		}
+		writeJSON(w, status, map[string]string{"error": err.Error()})
+		return
+	}
+	w.Header().Set("Content-Type", asset.ContentType)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(asset.Status)
+	_, _ = w.Write(asset.Body)
+}
+
+func (h *handler) openAPI(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/yaml")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(h.spec)
+}
+
+func (h *handler) frontend(w http.ResponseWriter, r *http.Request) {
+	if h.frontendDir == "" {
+		http.Error(w, "frontend build not found", http.StatusNotFound)
+		return
+	}
+	rel := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+	if rel == "" || rel == "." {
+		http.ServeFile(w, r, filepath.Join(h.frontendDir, "index.html"))
+		return
+	}
+	target := filepath.Join(h.frontendDir, filepath.FromSlash(rel))
+	if !inside(h.frontendDir, target) {
+		http.NotFound(w, r)
+		return
+	}
+	info, err := os.Stat(target)
+	if err == nil && !info.IsDir() {
+		http.ServeFile(w, r, target)
+		return
+	}
+	if strings.Contains(path.Base(rel), ".") {
+		http.NotFound(w, r)
+		return
+	}
+	index := filepath.Join(h.frontendDir, "index.html")
+	if _, err := os.Stat(index); err != nil {
+		http.Error(w, "frontend build not found", http.StatusNotFound)
+		return
+	}
+	http.ServeFile(w, r, index)
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	encoder := json.NewEncoder(w)
+	encoder.SetEscapeHTML(false)
+	_ = encoder.Encode(value)
+}
+
+func withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func inside(root, target string) bool {
+	root = filepath.Clean(root)
+	target = filepath.Clean(target)
+	rel, err := filepath.Rel(root, target)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
