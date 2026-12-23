@@ -11,14 +11,14 @@ func TestSharePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "/photos/Immich/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/IMG.jpg" {
+	if got != "/photos/Immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/IMG.jpg" {
 		t.Fatal(got)
 	}
 	container, err := SharePath("/data/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/ab/cd/IMG.jpg", mounts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if container != "/photos/Immich/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/ab/cd/IMG.jpg" {
+	if container != "/photos/Immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/ab/cd/IMG.jpg" {
 		t.Fatal(container)
 	}
 	external, err := SharePath("/mnt/synology/photo/Olson Family/Photographs & Memories/from_chuck/Chuck's Olson Lightroom Catalogue/Olson Catalogue 17.2.16 Smart Previews.lrdata/2/20D3/20D31798-ACE5-443F-98B7-C96A1B7084D6.dng", mounts)

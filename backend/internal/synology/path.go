@@ -20,7 +20,7 @@ func SharePath(original string, mounts []Mount) (string, error) {
 	for _, mount := range mounts {
 		relative, ok := inside(original, mount.Path)
 		if ok {
-			return joinShare(mount.Share, relative), nil
+			return joinShare(mount.Share, uploadRelative(mount.Path, relative)), nil
 		}
 	}
 	if len(mounts) > 0 {
@@ -40,16 +40,35 @@ func inside(original, mount string) (string, bool) {
 	return relative, true
 }
 
+func uploadRelative(mountPath, relative string) string {
+	if !strings.EqualFold(path.Base(filepath.ToSlash(mountPath)), "upload") {
+		return relative
+	}
+	return path.Join("upload", filepath.ToSlash(relative))
+}
+
 func joinShare(share, relative string) string {
 	share = "/" + strings.Trim(path.Clean("/"+share), "/")
-	return path.Join(share, filepath.ToSlash(relative))
+	rel := strings.Trim(filepath.ToSlash(relative), "/")
+	if strings.EqualFold(path.Base(share), "upload") {
+		lower := strings.ToLower(rel)
+		if lower == "upload" {
+			rel = ""
+		} else if strings.HasPrefix(lower, "upload/") {
+			rel = rel[len("upload/"):]
+		}
+	}
+	if rel == "" {
+		return share
+	}
+	return path.Join(share, rel)
 }
 
 func uploadTail(original string) (string, bool) {
 	parts := strings.Split(filepath.ToSlash(original), "/")
 	for i := 0; i < len(parts)-1; i++ {
 		if parts[i] == "upload" && userFolder.MatchString(parts[i+1]) {
-			return path.Join(parts[i+1:]...), true
+			return path.Join(parts[i:]...), true
 		}
 	}
 	return "", false

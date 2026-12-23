@@ -99,7 +99,7 @@ func TestShareUsesExtensionOnDisk(t *testing.T) {
 
 func TestShareUsesFileListedInFolder(t *testing.T) {
 	const file = "a2dc1798-ace5-443f-98b7-c96a1b7084d6"
-	folder := "/photos/Immich/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/a2/dc"
+	folder := "/photos/Immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/a2/dc"
 	original := "/mnt/immich/upload/6f0c1c4a-1c2b-4d3e-8f90-123456789abc/a2/dc/" + file + ".HEIC"
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
