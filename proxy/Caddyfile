@@ -1,0 +1,3 @@
+:80 {
+	reverse_proxy slideshow:8080
+}

@@ -24,10 +24,9 @@ function integerEnv(
   return parsed;
 }
 
-const apiBaseUrl = requiredEnv(
-  "VITE_GO_API_BASE_URL",
-  import.meta.env.VITE_GO_API_BASE_URL,
-).replace(/\/+$/, "");
+const apiBaseUrl = (import.meta.env.VITE_GO_API_BASE_URL ?? "")
+  .trim()
+  .replace(/\/+$/, "");
 
 function apiUrl(name: string, path: string | undefined): string {
   const route = requiredEnv(name, path);
