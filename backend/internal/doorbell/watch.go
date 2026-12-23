@@ -2,6 +2,7 @@ package doorbell
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"time"
 
@@ -27,17 +28,28 @@ func Watch(ctx context.Context, cfg config.Config, photos *immich.Client, matche
 		if ctx.Err() != nil {
 			return
 		}
-		err := listen(ctx, cfg, camera, photos, matcher, queue)
+		err := guard(func() error {
+			return listen(ctx, cfg, camera, photos, matcher, queue)
+		})
 		if ctx.Err() != nil {
 			return
 		}
-		log.Printf("doorbell stream closed: %s", err)
+		log.Printf("doorbell stream unavailable: %s", err)
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(5 * time.Second):
 		}
 	}
+}
+
+func guard(fn func() error) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("%v", recovered)
+		}
+	}()
+	return fn()
 }
 
 func listen(ctx context.Context, cfg config.Config, camera *unifi.Client, photos *immich.Client, matcher faces.Searcher, queue *Queue) error {
@@ -64,6 +76,11 @@ func listen(ctx context.Context, cfg config.Config, camera *unifi.Client, photos
 }
 
 func handleApproach(ctx context.Context, cfg config.Config, camera *unifi.Client, photos *immich.Client, matcher faces.Searcher, queue *Queue, cameraID string) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("doorbell event failed: %v", recovered)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 

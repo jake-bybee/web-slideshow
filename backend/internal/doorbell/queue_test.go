@@ -5,6 +5,15 @@ import (
 	"testing"
 )
 
+func TestGuardKeepsCallerAlive(t *testing.T) {
+	err := guard(func() error {
+		panic("doorbell down")
+	})
+	if err == nil || err.Error() != "doorbell down" {
+		t.Fatal(err)
+	}
+}
+
 func TestQueueServesFrameOnce(t *testing.T) {
 	queue := NewQueue("http://127.0.0.1:8080")
 	frameURL := queue.Add([]byte{0xff, 0xd8}, []string{"http://photos/1"})
