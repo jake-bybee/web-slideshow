@@ -1,0 +1,89 @@
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { appConfig } from "../config";
+
+async function getPhotoList(): Promise<string[]> {
+  const response = await fetch(appConfig.photoListUrl);
+  if (!response.ok) {
+    throw new Error(`Photo list request failed with status ${response.status}`);
+  }
+
+  const photos: unknown = await response.json();
+  if (
+    !Array.isArray(photos) ||
+    !photos.every((photo: unknown) => typeof photo === "string")
+  ) {
+    throw new Error("Photo list response must be an array of URLs");
+  }
+  return photos;
+}
+
+async function requestRefresh(): Promise<void> {
+  const response = await fetch(appConfig.refreshUrl);
+  if (!response.ok) {
+    throw new Error(`Photo refresh failed with status ${response.status}`);
+  }
+}
+
+function wait(delayMs: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, delayMs));
+}
+
+export async function initializePhotoList(
+  setPhotos: Dispatch<SetStateAction<string[]>>,
+  retryCount: number,
+): Promise<void> {
+  for (let attempt = 0; attempt <= retryCount; attempt++) {
+    const photos = await getPhotoList();
+    if (photos.length > 0) {
+      setPhotos(photos);
+      return;
+    }
+
+    if (attempt < retryCount) {
+      await requestRefresh();
+      await wait(appConfig.initialPhotoRetryDelayMs);
+    }
+  }
+
+  throw new Error("No photos were returned after the configured retries");
+}
+
+export function refreshPhotos(
+  isRefreshing: MutableRefObject<boolean>,
+): void {
+  void requestRefresh()
+    .catch((err: unknown) => {
+      console.error("Photo refresh failed:", err);
+    })
+    .finally(() => {
+      isRefreshing.current = false;
+    });
+}
+
+export function refetchPhotos(
+  photos: string[],
+  idx: number,
+  setPhotos: Dispatch<SetStateAction<string[]>>,
+  setIdx: Dispatch<SetStateAction<number>>,
+  isFetching: MutableRefObject<boolean>,
+  behindBuffer: number,
+): void {
+  isFetching.current = true;
+  void (async () => {
+    try {
+      const newPhotos = await getPhotoList();
+      if (newPhotos.length === 0) return;
+
+      const combined = [...photos, ...newPhotos];
+      const trimAmount = Math.max(0, Math.min(idx - behindBuffer));
+      setPhotos(trimAmount > 0 ? combined.slice(trimAmount) : combined);
+      if (trimAmount > 0) {
+        setIdx((currentIdx) => Math.max(0, currentIdx - trimAmount));
+      }
+    } catch (err) {
+      console.error("Photo list request failed:", err);
+    } finally {
+      isFetching.current = false;
+    }
+  })();
+}
